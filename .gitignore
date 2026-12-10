@@ -1,0 +1,18 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+
+# Local settings and the licence file (kept out of git)
+.env
+.deployagram
+
+# Test output
+TestResults/
+
+# Reqnroll generates a .feature.cs beside each feature file
+*.feature.cs
+
+# IntelliJ IDEA project files
+*.iml
