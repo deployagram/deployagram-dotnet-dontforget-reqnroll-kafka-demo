@@ -19,6 +19,11 @@
     <PackageReference Include="Confluent.SchemaRegistry" Version="2.16.0" />
     <PackageReference Include="Confluent.SchemaRegistry.Serdes.Avro" Version="2.16.0" />
     <PackageReference Include="RichardSzalay.MockHttp" Version="7.1.0" />
+    <PackageReference Include="Deployagram.Kafka" Version="0.1.0" />
+    <PackageReference Include="Deployagram.Reqnroll" Version="0.1.0" />
+    <PackageReference Include="Deployagram.LoggerClient" Version="0.1.0" />
+    <PackageReference Include="Deployagram.ConfluentKafka" Version="0.1.0" />
+    <PackageReference Include="Deployagram.MockHttp" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup>
