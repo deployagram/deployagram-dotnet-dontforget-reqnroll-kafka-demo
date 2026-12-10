@@ -5,6 +5,10 @@ using Avro.Generic;
 using Confluent.Kafka;
 using Confluent.SchemaRegistry;
 using Confluent.SchemaRegistry.Serdes;
+using Deployagram.ConfluentKafka;
+using Deployagram.LoggerClient;
+using Deployagram.MockHttp;
+using Deployagram.Reqnroll;
 using Reqnroll;
 using RichardSzalay.MockHttp;
 using Xunit;
@@ -20,11 +24,13 @@ public sealed class SuggestionProcessingSteps
     private readonly List<string> bodies = new();
     private MockedRequest? emailerCall;
     private IAsyncDisposable? application;
+    private RecordingConsumer? consumerRecorder;
 
     // Given: DontForget is running, and the Emailer that it calls is mocked to accept the email.
     [Given("DontForget is running and the Emailer is mocked")]
     public async Task GivenDontForgetIsRunningAndTheEmailerIsMocked()
     {
+        var logger = TestRun.Run.Logger!;
         emailerCall = emailer.When(HttpMethod.Post, DontForgetEnvironment.EmailerBaseUrl + DontForgetEnvironment.EmailPath)
             .With(request =>
             {
@@ -33,12 +39,17 @@ public sealed class SuggestionProcessingSteps
             })
             .Respond(HttpStatusCode.NoContent);
 
+        // Each record is reported to the Collector before DontForget handles it, and each Emailer call as it is made.
+        consumerRecorder = new RecordingConsumer(logger, DontForgetEnvironment.CallerName);
+        var emailerRecorder = new MockHttpRecorder(logger, DontForgetEnvironment.CallerName, DontForgetEnvironment.EmailerName, DontForgetEnvironment.EmailerBaseUrl, emailer);
+
         application = await DontForgetApplication.StartAsync(new DontForgetOptions
         {
-            KafkaBrokers = TestRun.Kafka.BootstrapServers,
-            SchemaRegistryUrl = TestRun.Kafka.SchemaRegistryUrl,
+            KafkaBrokers = TestRun.Run.Kafka.BootstrapServers,
+            SchemaRegistryUrl = TestRun.Run.Kafka.SchemaRegistryUrl,
             EmailerBaseUrl = new Uri(DontForgetEnvironment.EmailerBaseUrl),
-            Http = new HttpClient(emailer),
+            Http = new HttpClient(emailerRecorder),
+            BeforeEachMessage = result => consumerRecorder.RecordAsync(result),
         });
     }
 
@@ -46,7 +57,7 @@ public sealed class SuggestionProcessingSteps
     [When("a suggestion arrives on the topic")]
     public async Task WhenASuggestionArrivesOnTheTopic()
     {
-        var kafka = TestRun.Kafka;
+        var kafka = TestRun.Run.Kafka;
         var registry = new CachedSchemaRegistryClient(new SchemaRegistryConfig { Url = kafka.SchemaRegistryUrl });
         var schema = (RecordSchema)Avro.Schema.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schemas", "dont_forget_message.avsc")));
         var suggestion = new GenericRecord((RecordSchema)schema.Fields.Single(f => f.Name == "suggestion").Schema);
@@ -84,12 +95,14 @@ public sealed class SuggestionProcessingSteps
         }
     }
 
+    // Stops DontForget, so that its last records are recorded, then marks the scenario's end on the Collector.
     [AfterScenario]
-    public async Task StopApplicationAsync()
+    public async Task FinishScenarioAsync(ScenarioContext scenario, FeatureContext feature)
     {
         if (application != null)
         {
             await application.DisposeAsync();
         }
+        await DeployagramTestMarks.MarkEndAsync(feature.FeatureInfo.Title + "." + scenario.ScenarioInfo.Title);
     }
 }
