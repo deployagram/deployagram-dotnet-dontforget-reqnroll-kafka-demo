@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/DontForget/DontForget.csproj" />
+  <Project Path="tests/DontForget.Tests/DontForget.Tests.csproj" />
+</Solution>
